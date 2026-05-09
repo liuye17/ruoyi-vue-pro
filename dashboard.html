@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数据可视化大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #0c1932 0%, #1a2a4a 50%, #0f2044 100%);
+            color: #fff;
+            overflow: hidden;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            height: 100vh;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 标题栏 */
+        .header {
+            text-align: center;
+            padding: 20px 0;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="60" fill="none"/><path d="M0,30 L100%,30" stroke="%2300d4ff" stroke-width="2" opacity="0.3"/></svg>') center bottom no-repeat;
+            background-size: 100% 2px;
+        }
+
+        .header h1 {
+            font-size: 36px;
+            color: #00d4ff;
+            text-shadow: 0 0 20px rgba(0, 212, 255, 0.5);
+            letter-spacing: 8px;
+            margin-bottom: 10px;
+        }
+
+        .header .time {
+            font-size: 16px;
+            color: #7ec0ee;
+        }
+
+        /* 主要内容区 */
+        .main-content {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 2fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 20px;
+            padding: 20px 0;
+        }
+
+        /* 卡片样式 */
+        .card {
+            background: rgba(16, 36, 68, 0.6);
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 8px;
+            padding: 15px;
+            position: relative;
+            backdrop-filter: blur(10px);
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: -1px;
+            left: -1px;
+            right: -1px;
+            bottom: -1px;
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.3) 0%, transparent 50%, rgba(0, 212, 255, 0.3) 100%);
+            border-radius: 8px;
+            z-index: -1;
+            opacity: 0.5;
+        }
+
+        .card-title {
+            font-size: 18px;
+            color: #00d4ff;
+            margin-bottom: 15px;
+            padding-left: 10px;
+            border-left: 3px solid #00d4ff;
+        }
+
+        /* 中间区域 */
+        .center-top {
+            grid-column: 2;
+            grid-row: 1;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+        }
+
+        .stat-box {
+            text-align: center;
+            padding: 20px 30px;
+            background: rgba(0, 212, 255, 0.1);
+            border-radius: 10px;
+            border: 1px solid rgba(0, 212, 255, 0.3);
+        }
+
+        .stat-value {
+            font-size: 48px;
+            font-weight: bold;
+            color: #00d4ff;
+            text-shadow: 0 0 20px rgba(0, 212, 255, 0.5);
+        }
+
+        .stat-label {
+            font-size: 16px;
+            color: #7ec0ee;
+            margin-top: 10px;
+        }
+
+        .center-chart {
+            grid-column: 2;
+            grid-row: 2;
+        }
+
+        /* 左右两侧 */
+        .left-panel {
+            grid-column: 1;
+            grid-row: 1 / span 2;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .right-panel {
+            grid-column: 3;
+            grid-row: 1 / span 2;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .chart-container {
+            flex: 1;
+            min-height: 0;
+        }
+
+        /* 动画效果 */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .live-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #00ff00;
+            border-radius: 50%;
+            margin-right: 10px;
+            animation: pulse 2s infinite;
+        }
+
+        /* 响应式 */
+        @media (max-width: 1400px) {
+            .main-content {
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: auto auto auto;
+            }
+            
+            .center-top {
+                grid-column: 1 / span 2;
+            }
+            
+            .center-chart {
+                grid-column: 1 / span 2;
+            }
+            
+            .left-panel,
+            .right-panel {
+                grid-column: 1 / span 2;
+                grid-row: auto;
+                flex-direction: row;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 头部 -->
+        <div class="header">
+            <h1>📊 企业运营数据监控中心</h1>
+            <div class="time">
+                <span class="live-indicator"></span>
+                <span id="currentTime"></span>
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="main-content">
+            <!-- 左侧面板 -->
+            <div class="left-panel">
+                <div class="card" style="flex: 1;">
+                    <div class="card-title">销售趋势分析</div>
+                    <div id="salesChart" class="chart-container"></div>
+                </div>
+                <div class="card" style="flex: 1;">
+                    <div class="card-title">产品分类占比</div>
+                    <div id="categoryChart" class="chart-container"></div>
+                </div>
+            </div>
+
+            <!-- 中间区域 -->
+            <div class="center-top">
+                <div class="stat-box">
+                    <div class="stat-value" id="totalSales">¥1,234,567</div>
+                    <div class="stat-label">总销售额</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="orderCount">8,923</div>
+                    <div class="stat-label">订单总数</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="userCount">45,678</div>
+                    <div class="stat-label">用户总数</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="conversionRate">3.24%</div>
+                    <div class="stat-label">转化率</div>
+                </div>
+            </div>
+
+            <div class="card center-chart">
+                <div class="card-title">实时交易监控</div>
+                <div id="realtimeChart" class="chart-container"></div>
+            </div>
+
+            <!-- 右侧面板 -->
+            <div class="right-panel">
+                <div class="card" style="flex: 1;">
+                    <div class="card-title">地区销售分布</div>
+                    <div id="mapChart" class="chart-container"></div>
+                </div>
+                <div class="card" style="flex: 1;">
+                    <div class="card-title">Top 10 商品排行</div>
+                    <div id="rankChart" class="chart-container"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 更新时间
+        function updateTime() {
+            const now = new Date();
+            const timeStr = now.toLocaleString('zh-CN', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            });
+            document.getElementById('currentTime').textContent = timeStr;
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        // 初始化图表
+        const salesChart = echarts.init(document.getElementById('salesChart'));
+        const categoryChart = echarts.init(document.getElementById('categoryChart'));
+        const realtimeChart = echarts.init(document.getElementById('realtimeChart'));
+        const mapChart = echarts.init(document.getElementById('mapChart'));
+        const rankChart = echarts.init(document.getElementById('rankChart'));
+
+        // 销售趋势图
+        const salesOption = {
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                borderColor: '#00d4ff',
+                textStyle: { color: '#fff' }
+            },
+            grid: {
+                top: '10%',
+                left: '10%',
+                right: '5%',
+                bottom: '10%'
+            },
+            xAxis: {
+                type: 'category',
+                data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+                axisLine: { lineStyle: { color: '#00d4ff' } },
+                axisLabel: { color: '#7ec0ee' }
+            },
+            yAxis: {
+                type: 'value',
+                axisLine: { lineStyle: { color: '#00d4ff' } },
+                axisLabel: { color: '#7ec0ee' },
+                splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.2)' } }
+            },
+            series: [{
+                data: [820, 932, 901, 1234, 1290, 1530, 1420],
+                type: 'line',
+                smooth: true,
+                areaStyle: {
+                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: 'rgba(0, 212, 255, 0.5)' },
+                        { offset: 1, color: 'rgba(0, 212, 255, 0)' }
+                    ])
+                },
+                itemStyle: { color: '#00d4ff' },
+                lineStyle: { width: 3 }
+            }]
+        };
+        salesChart.setOption(salesOption);
+
+        // 分类占比图
+        const categoryOption = {
+            tooltip: {
+                trigger: 'item',
+                backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                borderColor: '#00d4ff',
+                textStyle: { color: '#fff' }
+            },
+            legend: {
+                orient: 'vertical',
+                right: '5%',
+                top: 'center',
+                textStyle: { color: '#7ec0ee' }
+            },
+            series: [{
+                type: 'pie',
+                radius: ['40%', '70%'],
+                center: ['35%', '50%'],
+                data: [
+                    { value: 1048, name: '电子产品' },
+                    { value: 735, name: '服装鞋帽' },
+                    { value: 580, name: '家居用品' },
+                    { value: 484, name: '食品饮料' },
+                    { value: 300, name: '其他' }
+                ],
+                label: { color: '#fff' },
+                emphasis: {
+                    itemStyle: {
+                        shadowBlur: 10,
+                        shadowOffsetX: 0,
+                        shadowColor: 'rgba(0, 0, 0, 0.5)'
+                    }
+                }
+            }]
+        };
+        categoryChart.setOption(categoryOption);
+
+        // 实时交易图
+        const realtimeOption = {
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                borderColor: '#00d4ff',
+                textStyle: { color: '#fff' }
+            },
+            grid: {
+                top: '10%',
+                left: '10%',
+                right: '5%',
+                bottom: '10%'
+            },
+            xAxis: {
+                type: 'category',
+                boundaryGap: false,
+                data: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '24:00'],
+                axisLine: { lineStyle: { color: '#00d4ff' } },
+                axisLabel: { color: '#7ec0ee' }
+            },
+            yAxis: {
+                type: 'value',
+                axisLine: { lineStyle: { color: '#00d4ff' } },
+                axisLabel: { color: '#7ec0ee' },
+                splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.2)' } }
+            },
+            series: [{
+                name: '交易额',
+                type: 'line',
+                smooth: true,
+                data: [120, 132, 101, 234, 390, 230, 210],
+                itemStyle: { color: '#00ff88' },
+                lineStyle: { width: 3, color: '#00ff88' },
+                areaStyle: {
+                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: 'rgba(0, 255, 136, 0.5)' },
+                        { offset: 1, color: 'rgba(0, 255, 136, 0)' }
+                    ])
+                }
+            }, {
+                name: '订单数',
+                type: 'line',
+                smooth: true,
+                data: [220, 182, 191, 234, 290, 330, 310],
+                itemStyle: { color: '#ff6b6b' },
+                lineStyle: { width: 3, color: '#ff6b6b' },
+                areaStyle: {
+                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: 'rgba(255, 107, 107, 0.5)' },
+                        { offset: 1, color: 'rgba(255, 107, 107, 0)' }
+                    ])
+                }
+            }]
+        };
+        realtimeChart.setOption(realtimeOption);
+
+        // 地区分布图（用柱状图模拟）
+        const mapOption = {
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: { type: 'shadow' },
+                backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                borderColor: '#00d4ff',
+                textStyle: { color: '#fff' }
+            },
+            grid: {
+                top: '5%',
+                left: '15%',
+                right: '10%',
+                bottom: '5%'
+            },
+            xAxis: {
+                type: 'value',
+                axisLine: { lineStyle: { color: '#00d4ff' } },
+                axisLabel: { color: '#7ec0ee' },
+                splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.2)' } }
+            },
+            yAxis: {
+                type: 'category',
+                data: ['北京', '上海', '广州', '深圳', '杭州', '成都'],
+                axisLine: { lineStyle: { color: '#00d4ff' } },
+                axisLabel: { color: '#7ec0ee' }
+            },
+            series: [{
+                type: 'bar',
+                data: [320, 302, 301, 334, 390, 330],
+                itemStyle: {
+                    color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+                        { offset: 0, color: '#00d4ff' },
+                        { offset: 1, color: '#00ff88' }
+                    ]),
+                    borderRadius: [0, 5, 5, 0]
+                },
+                label: {
+                    show: true,
+                    position: 'right',
+                    color: '#fff'
+                }
+            }]
+        };
+        mapChart.setOption(mapOption);
+
+        // 商品排行图
+        const rankOption = {
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: { type: 'shadow' },
+                backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                borderColor: '#00d4ff',
+                textStyle: { color: '#fff' }
+            },
+            grid: {
+                top: '5%',
+                left: '10%',
+                right: '10%',
+                bottom: '5%'
+            },
+            xAxis: {
+                type: 'category',
+                data: ['商品1', '商品2', '商品3', '商品4', '商品5', '商品6', '商品7', '商品8', '商品9', '商品10'],
+                axisLabel: {
+                    color: '#7ec0ee',
+                    rotate: 45,
+                    interval: 0
+                },
+                axisLine: { lineStyle: { color: '#00d4ff' } }
+            },
+            yAxis: {
+                type: 'value',
+                axisLine: { lineStyle: { color: '#00d4ff' } },
+                axisLabel: { color: '#7ec0ee' },
+                splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.2)' } }
+            },
+            series: [{
+                type: 'bar',
+                data: [923, 856, 789, 723, 689, 645, 598, 534, 489, 423],
+                itemStyle: {
+                    color: function(params) {
+                        const colors = ['#ff6b6b', '#ffa502', '#ffd93d', '#00ff88', '#00d4ff', 
+                                       '#7e57c2', '#ec407a', '#26c6da', '#66bb6a', '#ab47bc'];
+                        return colors[params.dataIndex];
+                    },
+                    borderRadius: [5, 5, 0, 0]
+                },
+                label: {
+                    show: true,
+                    position: 'top',
+                    color: '#fff',
+                    formatter: '{c}'
+                }
+            }]
+        };
+        rankChart.setOption(rankOption);
+
+        // 窗口大小变化时重新渲染图表
+        window.addEventListener('resize', () => {
+            salesChart.resize();
+            categoryChart.resize();
+            realtimeChart.resize();
+            mapChart.resize();
+            rankChart.resize();
+        });
+
+        // 模拟实时数据更新
+        setInterval(() => {
+            // 更新统计数据
+            const totalSales = document.getElementById('totalSales');
+            const currentSales = parseInt(totalSales.textContent.replace(/[^0-9]/g, ''));
+            const newSales = currentSales + Math.floor(Math.random() * 1000);
+            totalSales.textContent = '¥' + newSales.toLocaleString();
+
+            const orderCount = document.getElementById('orderCount');
+            const currentOrders = parseInt(orderCount.textContent.replace(/[^0-9]/g, ''));
+            const newOrders = currentOrders + Math.floor(Math.random() * 10);
+            orderCount.textContent = newOrders.toLocaleString();
+
+            // 更新实时图表数据
+            const newRealtimeData = realtimeOption.series[0].data.map(val => 
+                Math.max(50, val + Math.floor(Math.random() * 100 - 50))
+            );
+            realtimeOption.series[0].data = newRealtimeData;
+            realtimeChart.setOption(realtimeOption);
+        }, 3000);
+    </script>
+</body>
+</html>
